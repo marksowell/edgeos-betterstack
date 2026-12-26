@@ -119,24 +119,26 @@ If any test fails, **stop**; do not attach the group or schedule it. The primary
 
 ## 4. Attach only to the intended ICMP rule
 
-In Better Stack, select the US monitoring region and IPv4, then confirm the monitor is a ping monitor. For the target router's originally supplied `WAN_LOCAL` rule 40 (already accepts ICMP from an old Better Stack group), inspect the rule first and replace only the source group and ICMP type. Keep the previous group for rollback. These are **manual** commands, not executed by the updater:
+In Better Stack, select the US monitoring region and IPv4, then confirm the monitor is a ping monitor. Inspect the router's existing `WAN_LOCAL` rules and choose an unused rule number that places this narrow allow rule before any catch-all drop rule. Rule numbers are specific to each firewall configuration; do not reuse or overwrite an existing rule. These are **manual** commands, not executed by the updater. Replace `<RULE_NUMBER>` with the number you chose:
 
 ```text
+show configuration commands | match 'firewall name WAN_LOCAL'
 configure
-set firewall name WAN_LOCAL rule 40 source group address-group Better-Stack-US-IPv4
-set firewall name WAN_LOCAL rule 40 protocol icmp
-set firewall name WAN_LOCAL rule 40 icmp type 8
-set firewall name WAN_LOCAL rule 40 description 'Better Stack US IPv4 ping'
-set firewall name WAN_LOCAL rule 40 log disable
-set firewall name WAN_LOCAL rule 40 limit rate 1/second
-set firewall name WAN_LOCAL rule 40 limit burst 10
+set firewall name WAN_LOCAL rule <RULE_NUMBER> action accept
+set firewall name WAN_LOCAL rule <RULE_NUMBER> description 'Better Stack US IPv4 ping'
+set firewall name WAN_LOCAL rule <RULE_NUMBER> protocol icmp
+set firewall name WAN_LOCAL rule <RULE_NUMBER> icmp type 8
+set firewall name WAN_LOCAL rule <RULE_NUMBER> source group address-group Better-Stack-US-IPv4
+set firewall name WAN_LOCAL rule <RULE_NUMBER> log disable
+set firewall name WAN_LOCAL rule <RULE_NUMBER> limit rate 1/second
+set firewall name WAN_LOCAL rule <RULE_NUMBER> limit burst 10
 compare
 commit
 save
 exit
 ```
 
-If the router refuses to replace the existing source group with a single `set`, stop and investigate before committing. Do **not** commit a rule without a source group. The optional rate limit is aggregate, not per source, and can cause false alerts; Better Stack's exact probe burst is not documented. Monitor results before enabling scheduling. Other rules, default policy, HE.net, IPv6 and remote access are intentionally unchanged.
+Do not commit unless the diff shows the intended source group, ICMP echo-request type, and rule order, with no unrelated changes. The rate limit shown is an example aggregate limit, not per source, and can cause false alerts; Better Stack's exact probe burst is not documented. Adjust it to your policy and monitor results before enabling scheduling. Leave other rules, default policy, IPv6, tunnel, and remote access settings unchanged.
 
 Check the monitor from its selected locations and verify unrelated external IPv4 addresses receive no echo response (unless already allowed by other rules). Do not indiscriminately block necessary ICMP control traffic.
 
@@ -182,22 +184,6 @@ sudo cat /config/scripts/edgeos-betterstack/.pending-save
 # After manual reconciliation and verification only:
 sudo rm /config/scripts/edgeos-betterstack/.pending-save
 ```
-
-For full rollback, restore the rule exactly as recorded before installation. For the originally provided rule 40 (no ICMP type/rate limit, old group still present), this example restores its former settings:
-
-```text
-configure
-set firewall name WAN_LOCAL rule 40 source group address-group Better-Stack-01-2026
-set firewall name WAN_LOCAL rule 40 description Better-Stack
-delete firewall name WAN_LOCAL rule 40 icmp
-delete firewall name WAN_LOCAL rule 40 limit
-compare
-commit
-save
-exit
-```
-
-Adapt to the actual pre-install configuration; do not remove any controls that existed beforehand. Confirm the rule uses the **old** group before deleting the new group. After checking no rules reference the new group, optionally delete it in configuration mode, commit/save, then remove the installed scripts. Retain the protected backup until recovery is complete. Never delete the updater lock file while a process holds it.
 
 ## Development and testing
 
