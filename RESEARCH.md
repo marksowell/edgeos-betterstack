@@ -1,0 +1,36 @@
+# Research and validation
+
+Checked 2026-12-25.
+
+## Official feed
+
+- https://betterstack.com/docs/uptime/api/ip-addresses/ documents a JSON object mapping cluster names to arrays of IPv4 and IPv6 strings. It warns that clusters and IPs can change.
+- https://betterstack.com/docs/uptime/frequently-asked-questions/ recommends refreshing an IP allowlist hourly.
+- https://betterstack.com/docs/uptime/locations-and-regions/ describes region selection and the tradeoff of removing regions.
+- https://incidents.betterstack.com/ips-by-cluster.json was fetched successfully over HTTPS in the development environment and independently on the user's router. Observed keys: as, au, eu, us; US: 8 IPv4 and 8 IPv6. The checked-in snapshot is a fixture, not trusted runtime input.
+
+A curl request with the same protocol/TLS/time/size flags succeeded in the development environment via its required network proxy. The production fetch deliberately strips proxy and CA environment overrides; the sandbox cannot resolve the host with that clean environment. The user's router successfully fetched the endpoint directly with regular curl; test the exact hardened mode there before installation.
+
+## Prior art and licenses
+
+| Project | Findings | License check |
+| --- | --- | --- |
+| https://github.com/Geodan/geodan-edgeos | Existing group synchronization from an input file; README recommends insecure curl for installation. | GitHub API reports no license; do not copy. |
+| https://github.com/diaznet/edgerouter-fqdns | FQDN resolution with EdgeOS operational/configuration wrappers. Wrapper source confirms native begin/commit/end pattern. | GitHub API reports MIT. |
+| https://github.com/WaterByWind/edgeos-bl-mgmt | Related block/allowlist automation, not Better Stack regional synchronization. | GitHub API reports MIT. |
+| https://gist.github.com/cnicodeme/2c4b59f646835e84edda0849a1cab351 | Better Uptime generic Linux ipset updater; not an EdgeOS configuration transaction, not US-only. | No explicit license observed; do not copy. |
+
+These are references, not dependencies. Implementation is independently written; no third-party source was incorporated. The MIT license applies to this project's source. GitHub API license metadata was checked, but not all upstream source files were accessible for detailed review.
+
+Native wrapper permission caveat: https://community.ui.com/questions/a4917ef1-c4f0-47a3-9582-39a095b4b0a3 explains that the configuration wrapper must run with primary group vyattacfg. This informed the fixed launcher. Neither that discussion nor upstream scripts establish compatibility on every EdgeOS release.
+
+## Validation scope
+
+- Python 3 local unit tests and shell syntax checks.
+- Live feed schema and actual selected IPv4 values confirmed.
+- Python 2.7-compatible syntax/library choices, with a Python 2.7 CI test planned. No Python 2.7 interpreter available in the local development environment.
+- Router provides Python 2.7.13, curl 7.52.1, and the native configuration wrapper.
+- No physical-router transaction, runtime firewall behavior, scheduled task execution, save persistence, manual configuration concurrency or GitHub Actions run verified. No router was accessed or modified by the developer.
+- Remaining compatibility checks: operational wrapper path and exact active-group output; config wrapper session identity/parent PID behavior when invoked from Python; success/failure exit codes; candidate cleanup on end; native commit/save/runtime integration; scheduler user/group; actual curl hardened flags and CA trust. See the unreferenced-group trial in README.
+
+Local test result: 20 tests discovered; 19 passed, 1 root-only lock contention test skipped because the development shell has no root privileges. Shell syntax check and legacy Python grammar parse passed. CI is configured to exercise the lock test as root in the Python 2.7 container.
