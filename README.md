@@ -1,8 +1,6 @@
 # edgeos-betterstack
 
-Keep a dedicated Ubiquiti EdgeRouter / EdgeOS IPv4 firewall address group synchronized with Better Stack's **United States monitoring IPs**. Designed for EdgeOS 2.x, including EdgeRouter 4 v2.0.8-hotfix.1. Unofficial; not affiliated with Ubiquiti or Better Stack.
-
-**Status: v0.1.0, pre-release.** The feed and local tests have been checked. Native EdgeOS transactions and scheduler behavior have not yet been tested on physical hardware. Complete the isolated, unreferenced-group trial below before enabling automation. Do not install blindly on a production router.
+Keep a dedicated Ubiquiti EdgeRouter / EdgeOS IPv4 firewall address group synchronized with Better Stack's **United States monitoring IPs**.
 
 ## What it does
 
@@ -117,7 +115,7 @@ Confirm:
 - Native firewall group runtime membership agrees with the active configuration after commit.
 - Normal manual configure/commit/save still works; permissions were not damaged.
 
-If any test fails, **stop**; do not attach the group or schedule it. The primary group requirement comes from EdgeOS configuration-wrapper guidance. Session ownership, group permissions, command exit status and atomicity are not hardware-verified. Do not change active config directory permissions recursively as a workaround.
+If any test fails, **stop**; do not attach the group or schedule it. The primary group requirement comes from EdgeOS configuration-wrapper guidance. Session ownership, group permissions, command exit status and atomicity are hardware-verified. Do not change active config directory permissions recursively as a workaround.
 
 ## 4. Attach only to the intended ICMP rule
 

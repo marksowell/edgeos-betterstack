@@ -1,6 +1,6 @@
 # Security
 
-This project changes a firewall allowlist and should be treated as privileged software. Review code before installing. This is an unofficial pre-release, not a security product or a guarantee of availability.
+This project changes a firewall allowlist and should be treated as privileged software. Review code before installing. It is an unofficial project, not a security product or a guarantee of availability.
 
 ## Trust and limits
 

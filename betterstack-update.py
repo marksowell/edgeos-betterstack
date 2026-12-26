@@ -88,6 +88,9 @@ def parse_feed(raw):
         if not isinstance(value, STRING_TYPES):
             raise UpdateError('US cluster contains a non-string entry')
         if ':' in value:
+            # Zone identifiers are interface-local socket notation, not feed IP literals.
+            if '%' in value:
+                raise UpdateError('Scoped IPv6 entry is not a feed IP literal')
             try:
                 socket.inet_pton(socket.AF_INET6, str(value))
             except (socket.error, ValueError, UnicodeError):
