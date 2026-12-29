@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Synchronize one dedicated EdgeOS address group from Better Stack's US feed."""
+"""Synchronize one dedicated EdgeOS address group from Better Stack's IPv4 feed."""
 from __future__ import print_function
 import argparse
 import errno
@@ -17,7 +17,8 @@ import sys
 import syslog
 
 URL = 'https://incidents.betterstack.com/ips-by-cluster.json'
-GROUP = 'Better-Stack-US-IPv4'
+GROUP = 'Better-Stack-IPv4'
+CLUSTERS = ('as', 'au', 'eu', 'us')
 PREFIX = ['firewall', 'group', 'address-group', GROUP, 'address']
 CFG = '/opt/vyatta/sbin/vyatta-cfg-cmd-wrapper'
 OP = '/opt/vyatta/bin/vyatta-op-cmd-wrapper'
@@ -79,26 +80,30 @@ def parse_feed(raw):
         payload = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
     except (ValueError, UnicodeError, RuntimeError):
         raise UpdateError('Invalid JSON feed')
-    if not isinstance(payload, dict) or not isinstance(payload.get('us'), list):
-        raise UpdateError('Expected a JSON object with a lowercase us array')
-    if len(payload['us']) > MAX_IPS * 2:
-        raise UpdateError('Unexpectedly large US cluster')
+    if (not isinstance(payload, dict) or
+            set(payload.keys()) != set(CLUSTERS) or
+            any(not isinstance(payload.get(cluster), list) for cluster in CLUSTERS)):
+        raise UpdateError('Expected the as, au, eu and us cluster arrays')
+    entries = sum(len(payload[cluster]) for cluster in CLUSTERS)
+    if entries > MAX_IPS * 2:
+        raise UpdateError('Unexpectedly large regional feed')
     result = set()
-    for value in payload['us']:
-        if not isinstance(value, STRING_TYPES):
-            raise UpdateError('US cluster contains a non-string entry')
-        if ':' in value:
-            # Zone identifiers are interface-local socket notation, not feed IP literals.
-            if '%' in value:
-                raise UpdateError('Scoped IPv6 entry is not a feed IP literal')
-            try:
-                socket.inet_pton(socket.AF_INET6, str(value))
-            except (socket.error, ValueError, UnicodeError):
-                raise UpdateError('Malformed IPv6 entry')
-            continue
-        result.add(public_ipv4(value))
+    for cluster in CLUSTERS:
+        for value in payload[cluster]:
+            if not isinstance(value, STRING_TYPES):
+                raise UpdateError('%s cluster contains a non-string entry' % cluster)
+            if ':' in value:
+                # Zone identifiers are interface-local socket notation, not feed IP literals.
+                if '%' in value:
+                    raise UpdateError('Scoped IPv6 entry is not a feed IP literal')
+                try:
+                    socket.inet_pton(socket.AF_INET6, str(value))
+                except (socket.error, ValueError, UnicodeError):
+                    raise UpdateError('Malformed IPv6 entry')
+                continue
+            result.add(public_ipv4(value))
     if not MIN_IPS <= len(result) <= MAX_IPS:
-        raise UpdateError('US IPv4 count outside safety bounds (%d-%d)' % (MIN_IPS, MAX_IPS))
+        raise UpdateError('All-region IPv4 count outside safety bounds (%d-%d)' % (MIN_IPS, MAX_IPS))
     return result
 
 
@@ -210,7 +215,7 @@ def sync(edge, desired, pending, dry_run=False):
     add = sorted(desired - old)
     remove = sorted(old - desired)
     if not add and not remove:
-        report('No change: %d US IPv4 addresses' % len(old))
+        report('No change: %d Better Stack regional IPv4 addresses' % len(old))
         return
     report('%sadd [%s]; remove [%s]' %
            ('Dry run: ' if dry_run else '', ', '.join(add), ', '.join(remove)))
@@ -236,7 +241,7 @@ def sync(edge, desired, pending, dry_run=False):
         # If commit/save failed, marker is retained for operator review.
         edge.run('end')
     os.unlink(pending)
-    report('Updated and saved %d US IPv4 addresses' % len(desired))
+    report('Updated and saved %d Better Stack regional IPv4 addresses' % len(desired))
 
 
 def main():

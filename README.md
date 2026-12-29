@@ -1,12 +1,12 @@
 # edgeos-betterstack
 
-Keep a dedicated Ubiquiti EdgeRouter / EdgeOS IPv4 firewall address group synchronized with Better Stack's **United States monitoring IPs**.
+Keep a dedicated Ubiquiti EdgeRouter / EdgeOS IPv4 firewall address group synchronized with Better Stack's **all-region monitoring IPs**.
 
 ## What it does
 
 - Fetches https://incidents.betterstack.com/ips-by-cluster.json via curl over IPv4 with verified HTTPS, TLS 1.2 or newer, no redirects, no proxy, and time/size limits. No downloaded executable code, tokens, pip packages or external dependencies.
-- Selects only the exact lowercase `us` array; validates each entry, ignores syntactically valid IPv6, deduplicates public IPv4 host addresses, rejects malformed or special-use IPv4, and refuses results outside 2–64 unique IPv4 addresses. These conservative bounds deliberately stop updates on unexpected feed changes; investigate and review the code before changing them.
-- Changes only the addresses of the existing dedicated `Better-Stack-US-IPv4` group. No automatic group creation, rule editing, interface changes, deleting whole groups, or direct iptables/ipset manipulation.
+- Requires exactly the lowercase `as`, `au`, `eu` and `us` arrays, then combines their validated individual public IPv4 addresses. It ignores syntactically valid IPv6, deduplicates IPv4 addresses, rejects malformed or special-use IPv4, and refuses results outside 2–64 unique IPv4 addresses. These conservative bounds deliberately stop updates on unexpected feed changes; investigate and review the code before changing them.
+- Changes only the addresses of the existing dedicated `Better-Stack-IPv4` group. Its description is `Better Stack IPv4 - Automatically maintained`. No automatic group creation, rule editing, interface changes, deleting whole groups, or direct iptables/ipset manipulation.
 - Compares against active configuration, stages additions before removals in a single native configuration session, checks for group drift, commits once, verifies the active group, then saves once. No configuration writes when membership is unchanged.
 - Locks apply runs and logs to syslog. Failed fetch/validation/staging causes no commit. An unresolved commit, verification, save or session-end error leaves a marker and blocks future unattended writes until reviewed.
 - Provides `--feed-only`, `--dry-run` and explicit `--apply` modes.
@@ -19,9 +19,9 @@ This is an IP allowlist, not authentication. Spoofed sources, upstream denial of
 - Python 2.7 (standard library only); Python 3 also supported for offline tests.
 - curl with HTTPS, TLS 1.2, `--proto`, `--max-filesize` and a working CA store/time synchronization.
 - Native Vyatta operational/configuration wrappers; root scheduler and primary group `vyattacfg`.
-- Better Stack ping monitor restricted to the US region and IPv4. If a subscription does not offer US-only monitoring, do not use this allowlist for that monitor.
+- Better Stack ping monitor set to IPv4 and the regions you want to check. The synchronized group includes all four regions (Asia, Australia, Europe and North America).
 
-The live feed as checked on 2026-12-25 held 8 US IPv4 and 8 US IPv6 addresses. The snapshot in tests is for test reproducibility, **not** a permanent allowlist. Better Stack recommends an hourly refresh. Documentation:
+The checked-in feed snapshot records 23 IPv4 and 23 IPv6 entries across the four regions as observed on 2026-12-25. It is a test fixture, **not** a permanent allowlist. Better Stack recommends an hourly refresh. Documentation:
 
 - https://betterstack.com/docs/uptime/api/ip-addresses/
 - https://betterstack.com/docs/uptime/frequently-asked-questions/
@@ -70,7 +70,7 @@ ls -l /config/scripts/edgeos-betterstack
 /usr/bin/python -Es /config/scripts/edgeos-betterstack/betterstack-update.py --feed-only
 ```
 
-Verify the parent directories and installed files cannot be modified by untrusted users. The last command is network-only; it must print a nonempty set of validated US public IPv4 addresses. A TLS, CA, DNS or protocol failure is a stop condition; never use insecure curl flags. The copy under /config/scripts is expected to survive firmware upgrades; recheck after upgrades.
+Verify the parent directories and installed files cannot be modified by untrusted users. The last command is network-only; it must print a nonempty set of validated public IPv4 addresses from all four regions. A TLS, CA, DNS or protocol failure is a stop condition; never use insecure curl flags. The copy under /config/scripts is expected to survive firmware upgrades; recheck after upgrades.
 
 ## 3. Trial without changing any WAN rule
 
@@ -84,9 +84,9 @@ Protect that backup; it may contain secrets. Verify the dedicated group name is 
 
 ```text
 configure
-set firewall group address-group Better-Stack-US-IPv4 description 'Better Stack US IPv4 - dedicated automated group'
-set firewall group address-group Better-Stack-US-IPv4 address 5.161.118.194
-set firewall group address-group Better-Stack-US-IPv4 address 5.161.90.230
+set firewall group address-group Better-Stack-IPv4 description 'Better Stack IPv4 - Automatically maintained'
+set firewall group address-group Better-Stack-IPv4 address 5.161.118.194
+set firewall group address-group Better-Stack-IPv4 address 5.161.90.230
 commit
 save
 exit
@@ -102,7 +102,7 @@ Expect additions of the remaining current addresses and no unrelated changes. If
 
 ```sh
 sudo /config/scripts/edgeos-betterstack/betterstack-update.sh
-show configuration commands | match 'Better-Stack-US-IPv4'
+show configuration commands | match 'Better-Stack-IPv4'
 sudo ls -la /config/scripts/edgeos-betterstack
 sudo /config/scripts/edgeos-betterstack/betterstack-update.sh
 ```
@@ -119,16 +119,16 @@ If any test fails, **stop**; do not attach the group or schedule it. The primary
 
 ## 4. Attach only to the intended ICMP rule
 
-In Better Stack, select the US monitoring region and IPv4, then confirm the monitor is a ping monitor. Inspect the router's existing `WAN_LOCAL` rules and choose an unused rule number that places this narrow allow rule before any catch-all drop rule. Rule numbers are specific to each firewall configuration; do not reuse or overwrite an existing rule. These are **manual** commands, not executed by the updater. Replace `<RULE_NUMBER>` with the number you chose:
+In Better Stack, select IPv4 and the regions you want monitored, then confirm the monitor is a ping monitor. The group covers all regions, so it supports all four region selections. Inspect the router's existing `WAN_LOCAL` rules and choose an unused rule number that places this narrow allow rule before any catch-all drop rule. Rule numbers are specific to each firewall configuration; do not reuse or overwrite an existing rule. These are **manual** commands, not executed by the updater. Replace `<RULE_NUMBER>` with the number you chose:
 
 ```text
 show configuration commands | match 'firewall name WAN_LOCAL'
 configure
 set firewall name WAN_LOCAL rule <RULE_NUMBER> action accept
-set firewall name WAN_LOCAL rule <RULE_NUMBER> description 'Better Stack US IPv4 ping'
+set firewall name WAN_LOCAL rule <RULE_NUMBER> description 'Better Stack IPv4'
 set firewall name WAN_LOCAL rule <RULE_NUMBER> protocol icmp
 set firewall name WAN_LOCAL rule <RULE_NUMBER> icmp type 8
-set firewall name WAN_LOCAL rule <RULE_NUMBER> source group address-group Better-Stack-US-IPv4
+set firewall name WAN_LOCAL rule <RULE_NUMBER> source group address-group Better-Stack-IPv4
 set firewall name WAN_LOCAL rule <RULE_NUMBER> log disable
 set firewall name WAN_LOCAL rule <RULE_NUMBER> limit rate 1/second
 set firewall name WAN_LOCAL rule <RULE_NUMBER> limit burst 10
@@ -138,7 +138,7 @@ save
 exit
 ```
 
-Do not commit unless the diff shows the intended source group, ICMP echo-request type, and rule order, with no unrelated changes. The rate limit shown is an example aggregate limit, not per source, and can cause false alerts; Better Stack's exact probe burst is not documented. Adjust it to your policy and monitor results before enabling scheduling. Leave other rules, default policy, IPv6, tunnel, and remote access settings unchanged.
+Do not commit unless the diff shows the intended source group, ICMP echo-request type, and rule order, with no unrelated changes. The rate limit shown is an example aggregate limit, not per source, and can cause false alerts; Better Stack's exact probe burst is not documented. With more regions selected, monitor rule counters and alert results to confirm the aggregate burst limit is sufficient. Adjust it to your policy before enabling scheduling. Leave other rules, default policy, IPv6, tunnel, and remote access settings unchanged.
 
 Check the monitor from its selected locations and verify unrelated external IPv4 addresses receive no echo response (unless already allowed by other rules). Do not indiscriminately block necessary ICMP control traffic.
 

@@ -2,7 +2,7 @@
 
 ## Project scope
 
-- Synchronize only validated individual public IPv4 addresses from Better Stack's exact lowercase `us` cluster into the existing `Better-Stack-US-IPv4` address group.
+- Synchronize only validated individual public IPv4 addresses from Better Stack's exact lowercase `as`, `au`, `eu` and `us` cluster arrays into the existing `Better-Stack-IPv4` address group. Its description is `Better Stack IPv4 - Automatically maintained`.
 - IPv6 is intentionally ignored. Reject malformed feed entries, duplicate JSON keys, unexpected schema or counts, and scoped IPv6 literals.
 - Never create, delete, or recreate the dedicated group. Never modify unrelated groups, firewall rules, or router settings.
 - Never execute downloaded content or interpolate feed data into a shell command.

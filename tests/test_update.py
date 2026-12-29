@@ -21,7 +21,7 @@ NEW = set(['8.8.8.8', '1.1.1.1'])
 
 
 def feed(values):
-    return json.dumps({'us': values, 'eu': ['4.2.2.2']}).encode('utf-8')
+    return json.dumps({'as': [], 'au': [], 'eu': [], 'us': values}).encode('utf-8')
 
 
 class FakeEdge(object):
@@ -64,11 +64,23 @@ class FeedTests(unittest.TestCase):
         with open(os.path.join(ROOT, 'tests', 'live-feed-snapshot.json'), 'rb') as f:
             self.assertEqual(b.parse_feed(f.read()), set([
                 '5.161.118.194', '5.161.90.230', '167.254.229.55', '167.254.229.56',
-                '172.232.161.24', '172.232.176.119', '178.156.217.188', '178.156.210.11']))
+                '172.232.161.24', '172.232.176.119', '178.156.217.188', '178.156.210.11',
+                '5.223.56.56', '5.223.60.188', '5.223.73.226', '5.223.75.121',
+                '45.79.236.121', '172.105.162.156', '192.53.169.77', '194.195.248.157',
+                '91.98.38.26', '91.99.189.210', '168.119.246.194', '172.104.157.4',
+                '192.46.238.37', '195.63.225.173', '195.63.225.174']))
 
-    def test_filters_regions_v6_duplicates(self):
-        self.assertEqual(b.parse_feed(feed(['8.8.8.8', '1.1.1.1', '8.8.8.8',
-                                            '2600:abcd::1'])), NEW)
+    def test_combines_all_regions_filters_v6_and_deduplicates(self):
+        raw = json.dumps({'as': ['8.8.8.8', '2600:abcd::1'],
+                          'au': ['1.1.1.1'], 'eu': ['8.8.8.8'],
+                          'us': ['1.1.1.1']}).encode('utf-8')
+        self.assertEqual(b.parse_feed(raw), NEW)
+
+    def test_validates_ipv4_entries_in_every_region(self):
+        raw = json.dumps({'as': ['8.8.8.8'], 'au': ['10.0.0.1'],
+                          'eu': [], 'us': ['1.1.1.1']}).encode('utf-8')
+        with self.assertRaises(b.UpdateError):
+            b.parse_feed(raw)
 
     def test_rejects_unsafe_or_malformed_members(self):
         for address in ('0.0.0.0', '10.0.0.1', '100.64.0.1', '127.0.0.1',
@@ -84,6 +96,10 @@ class FeedTests(unittest.TestCase):
     def test_rejects_invalid_schema_or_count(self):
         for raw in (b'', b'not JSON', b'[]', b'{}', b'{"US":["1.1.1.1"]}',
                     b'{"us":null}', b'{"us":["::1"]}', b'{"us":["8.8.8.8"]}',
+                    json.dumps({'as': [], 'au': [], 'eu': [], 'us': ['8.8.8.8'],
+                                'other': []}).encode('utf-8'),
+                    json.dumps({'as': [], 'au': [], 'eu': []}).encode('utf-8'),
+                    json.dumps({'as': [], 'au': {}, 'eu': [], 'us': []}).encode('utf-8'),
                     b'{"us":[],"us":["1.1.1.1","8.8.8.8"]}', b' ' * 65537,
                     feed(['11.0.0.%d' % i for i in range(1, 66)]),
                     feed(['1.1.1.1'] * 129)):
@@ -91,14 +107,14 @@ class FeedTests(unittest.TestCase):
                 b.parse_feed(raw)
 
     def test_parse_current(self):
-        text = ("set firewall group address-group Better-Stack-US-IPv4 address '8.8.8.8'\n"
-                "set firewall group address-group Better-Stack-US-IPv4 address 9.9.9.9\n"
+        text = ("set firewall group address-group Better-Stack-IPv4 address '8.8.8.8'\n"
+                "set firewall group address-group Better-Stack-IPv4 address 9.9.9.9\n"
                 "set firewall group address-group Other address 10.0.0.1\n"
-                "set firewall group address-group Better-Stack-US-IPv4 description 'test'\n"
+                "set firewall group address-group Better-Stack-IPv4 description 'test'\n"
                 "set firewall name WAN_LOCAL rule 20 action accept")
         self.assertEqual(b.parse_current(text), OLD)
-        for text in ('', "set firewall group address-group Better-Stack-US-IPv4 address 0.0.0.0",
-                     "set firewall group address-group Better-Stack-US-IPv4 address '8.8.8.8' extra"):
+        for text in ('', "set firewall group address-group Better-Stack-IPv4 address 0.0.0.0",
+                     "set firewall group address-group Better-Stack-IPv4 address '8.8.8.8' extra"):
             with self.assertRaises(b.UpdateError):
                 b.parse_current(text)
 
